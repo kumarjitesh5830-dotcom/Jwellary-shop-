@@ -1,0 +1,597 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated user profile linking a user to their active jewellery shop.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "activeShopId": { "type": "string", "maxLength": 128 },
+        "language": { "type": "string", "enum": ["en", "hi"] },
+        "theme": { "type": "string", "enum": ["light", "dark"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "Shop": {
+      "title": "Shop",
+      "description": "Master jewellery shop profile, tax settings, pricing formulas, branding, and active metal rates snapshot.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "logoDataUrl": { "type": "string", "maxLength": 900000 },
+        "appName": { "type": "string", "maxLength": 160 },
+        "address": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "phone": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 200 },
+        "gstin": { "type": "string", "maxLength": 32 },
+        "state": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "pincode": { "type": "string", "maxLength": 24 },
+        "currency": { "type": "string", "maxLength": 16 },
+        "invoicePrefix": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "nextInvoiceSeq": { "type": "integer" },
+        "financialYear": { "type": "string", "maxLength": 32 },
+        "gstEnabled": { "type": "boolean" },
+        "cgstRate": { "type": "number" },
+        "sgstRate": { "type": "number" },
+        "igstRate": { "type": "number" },
+        "makingGstRate": { "type": "number" },
+        "defaultPaymentMethods": { "type": "array" },
+        "puritySettings": { "type": "array" },
+        "pricingFormula": { "type": "object" },
+        "branding": { "type": "object" },
+        "activeRates": { "type": "object" },
+        "notificationsConfig": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "ownerName", "address", "phone", "state", "currency", "invoicePrefix", "nextInvoiceSeq", "createdAt", "updatedAt"]
+    },
+    "ShopMember": {
+      "title": "ShopMember",
+      "description": "Role-based access membership record inside a shop.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["owner", "manager", "accountant", "salesperson", "inventory_manager"] },
+        "permissions": { "type": "object" },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "inviteId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "shopId", "name", "email", "role", "status", "createdAt", "updatedAt"]
+    },
+    "Invite": {
+      "title": "Invite",
+      "description": "Staff invitation to join a shop with a designated RBAC role.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "email": { "type": "string", "maxLength": 160 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["manager", "accountant", "salesperson", "inventory_manager"] },
+        "permissions": { "type": "object" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "revoked"] },
+        "invitedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "claimedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "shopName", "email", "name", "role", "status", "invitedBy", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Jewellery inventory item with piece-level tracking, purity, weights, and pricing breakdown.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "sku": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "barcode": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "category": { "type": "string", "enum": ["gold", "silver", "diamond", "platinum", "gemstone", "coins_bars", "custom", "other"] },
+        "jewelleryType": { "type": "string", "maxLength": 80 },
+        "collectionName": { "type": "string", "maxLength": 120 },
+        "designName": { "type": "string", "maxLength": 120 },
+        "metalType": { "type": "string", "enum": ["gold", "silver", "platinum", "mixed", "other"] },
+        "purity": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "unit": { "type": "string", "enum": ["gram", "mg", "carat", "piece", "other"] },
+        "grossWeight": { "type": "number" },
+        "stoneWeight": { "type": "number" },
+        "netWeight": { "type": "number" },
+        "wastageType": { "type": "string", "enum": ["percent", "gram"] },
+        "wastageValue": { "type": "number" },
+        "makingChargeType": { "type": "string", "enum": ["per_gram", "fixed", "percent"] },
+        "makingCharges": { "type": "number" },
+        "stoneCharges": { "type": "number" },
+        "purchaseCost": { "type": "number" },
+        "sellingPrice": { "type": "number" },
+        "quantity": { "type": "integer" },
+        "minStockAlert": { "type": "number" },
+        "huid": { "type": "string", "maxLength": 48 },
+        "supplierName": { "type": "string", "maxLength": 200 },
+        "purchaseDate": { "type": "string", "maxLength": 32 },
+        "imageUrl": { "type": "string", "maxLength": 900000 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["in_stock", "low_stock", "sold", "archived"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "name", "sku", "barcode", "category", "metalType", "purity", "unit", "grossWeight", "stoneWeight", "netWeight", "quantity", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "StockMovement": {
+      "title": "StockMovement",
+      "description": "Audit ledger of inventory quantity and weight changes.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "productName": { "type": "string", "maxLength": 200 },
+        "movementType": { "type": "string", "enum": ["opening", "purchase", "sale", "return", "adjustment", "archive"] },
+        "quantityDelta": { "type": "integer" },
+        "weightDelta": { "type": "number" },
+        "referenceId": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "productId", "movementType", "quantityDelta", "actorUid", "createdAt"]
+    },
+    "MetalRateLog": {
+      "title": "MetalRateLog",
+      "description": "Historical log of gold and silver market and shop selling rates.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gold24kMarket": { "type": "number" },
+        "gold24kShop": { "type": "number" },
+        "gold22kShop": { "type": "number" },
+        "gold20kShop": { "type": "number" },
+        "gold18kShop": { "type": "number" },
+        "gold14kShop": { "type": "number" },
+        "silverMarket": { "type": "number" },
+        "silverShop": { "type": "number" },
+        "platinumShop": { "type": "number" },
+        "source": { "type": "string", "enum": ["manual", "api"] },
+        "notes": { "type": "string", "maxLength": 300 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "gold24kShop", "gold22kShop", "gold18kShop", "silverShop", "source", "updatedByUid", "createdAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Jewellery shop customer profile and running ledger totals.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "phone": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 200 },
+        "address": { "type": "string", "maxLength": 500 },
+        "gstin": { "type": "string", "maxLength": 32 },
+        "birthday": { "type": "string", "maxLength": 32 },
+        "totalSpending": { "type": "number" },
+        "outstandingAmount": { "type": "number" },
+        "advanceBalance": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "name", "phone", "totalSpending", "outstandingAmount", "advanceBalance", "createdBy", "createdAt", "updatedAt"]
+    },
+    "CustomerLedgerEntry": {
+      "title": "CustomerLedgerEntry",
+      "description": "Immutable debit/credit/payment/advance/refund transaction for a customer.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 160 },
+        "entryType": { "type": "string", "enum": ["debit", "credit", "payment", "advance", "refund", "exchange_credit"] },
+        "amount": { "type": "number" },
+        "paymentMode": { "type": "string", "maxLength": 60 },
+        "referenceNo": { "type": "string", "maxLength": 100 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "customerId", "entryType", "amount", "actorUid", "createdAt"]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "Immutable sales bill, quotation, or credit-note with frozen applied rates and GST breakdown.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "invoiceNumber": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "docType": { "type": "string", "enum": ["invoice", "quotation", "credit_note"] },
+        "invoiceDate": { "type": "string", "maxLength": 32 },
+        "dueDate": { "type": "string", "maxLength": 32 },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "customerPhone": { "type": "string", "maxLength": 40 },
+        "customerAddress": { "type": "string", "maxLength": 500 },
+        "customerGstin": { "type": "string", "maxLength": 32 },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "discount": { "type": "number" },
+        "taxableValue": { "type": "number" },
+        "cgst": { "type": "number" },
+        "sgst": { "type": "number" },
+        "igst": { "type": "number" },
+        "totalTax": { "type": "number" },
+        "roundOff": { "type": "number" },
+        "oldGoldCredit": { "type": "number" },
+        "advanceAdjusted": { "type": "number" },
+        "grandTotal": { "type": "number" },
+        "amountPaid": { "type": "number" },
+        "balanceDue": { "type": "number" },
+        "paymentMode": { "type": "string", "maxLength": 60 },
+        "paymentBreakdown": { "type": "object" },
+        "oldGoldExchangeId": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["paid", "partial", "unpaid", "cancelled", "quotation"] },
+        "amendmentOf": { "type": "string", "maxLength": 128 },
+        "cancelReason": { "type": "string", "maxLength": 500 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "invoiceNumber", "docType", "invoiceDate", "customerId", "customerName", "items", "grandTotal", "amountPaid", "balanceDue", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "OldGoldExchange": {
+      "title": "OldGoldExchange",
+      "description": "Tested old gold/silver exchange valuation and customer acknowledgement record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "receiptNumber": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "customerPhone": { "type": "string", "maxLength": 40 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "metalType": { "type": "string", "enum": ["gold", "silver", "platinum"] },
+        "claimedPurity": { "type": "string", "maxLength": 48 },
+        "testedPurityPercent": { "type": "number" },
+        "grossWeight": { "type": "number" },
+        "stoneWeight": { "type": "number" },
+        "netWeight": { "type": "number" },
+        "deductionPercent": { "type": "number" },
+        "finalAcceptedWeight": { "type": "number" },
+        "appliedRate": { "type": "number" },
+        "totalValue": { "type": "number" },
+        "testingNotes": { "type": "string", "maxLength": 1000 },
+        "linkedInvoiceId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["recorded", "adjusted_in_bill", "settled_cash", "cancelled"] },
+        "staffUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "staffName": { "type": "string", "maxLength": 160 },
+        "exchangeDate": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "receiptNumber", "customerId", "customerName", "description", "metalType", "grossWeight", "netWeight", "testedPurityPercent", "finalAcceptedWeight", "appliedRate", "totalValue", "status", "staffUid", "createdAt", "updatedAt"]
+    },
+    "CustomOrder": {
+      "title": "CustomOrder",
+      "description": "Advance booking and bespoke custom jewellery order.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderNumber": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "customerPhone": { "type": "string", "maxLength": 30 },
+        "designRef": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "metalType": { "type": "string", "maxLength": 32 },
+        "purity": { "type": "string", "maxLength": 32 },
+        "estimatedWeight": { "type": "number" },
+        "estimatedPrice": { "type": "number" },
+        "advancePaid": { "type": "number" },
+        "remainingPayment": { "type": "number" },
+        "expectedDeliveryDate": { "type": "string", "maxLength": 32 },
+        "assignedKarigarId": { "type": "string", "maxLength": 128 },
+        "assignedKarigarName": { "type": "string", "maxLength": 120 },
+        "imageUrl": { "type": "string", "maxLength": 180000 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["new", "design_pending", "approved", "in_production", "quality_check", "ready", "delivered", "cancelled"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "orderNumber", "customerId", "customerName", "description", "estimatedWeight", "estimatedPrice", "advancePaid", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "RepairOrder": {
+      "title": "RepairOrder",
+      "description": "Jewellery repair and maintenance job tracking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "jobId": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "customerPhone": { "type": "string", "maxLength": 30 },
+        "itemDescription": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "metalType": { "type": "string", "maxLength": 32 },
+        "purity": { "type": "string", "maxLength": 32 },
+        "receivedWeight": { "type": "number" },
+        "problemDescription": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "estimatedCost": { "type": "number" },
+        "finalCharges": { "type": "number" },
+        "advancePaid": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["unpaid", "partial", "paid"] },
+        "deliveryDate": { "type": "string", "maxLength": 32 },
+        "assignedKarigarId": { "type": "string", "maxLength": 128 },
+        "assignedKarigarName": { "type": "string", "maxLength": 120 },
+        "imageUrl": { "type": "string", "maxLength": 180000 },
+        "status": { "type": "string", "enum": ["received", "inspection", "repairing", "quality_check", "ready", "delivered"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "jobId", "customerId", "customerName", "itemDescription", "receivedWeight", "problemDescription", "estimatedCost", "paymentStatus", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Karigar": {
+      "title": "Karigar",
+      "description": "Goldsmith / artisan profile and metal reconciliation totals.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 5, "maxLength": 30 },
+        "specialty": { "type": "string", "maxLength": 120 },
+        "address": { "type": "string", "maxLength": 300 },
+        "totalIssuedWeight": { "type": "number" },
+        "totalReturnedWeight": { "type": "number" },
+        "balanceLabourDue": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "name", "phone", "totalIssuedWeight", "totalReturnedWeight", "balanceLabourDue", "status", "createdAt", "updatedAt"]
+    },
+    "KarigarJob": {
+      "title": "KarigarJob",
+      "description": "Metal issue and return reconciliation job assigned to a karigar.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "karigarId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "karigarName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "jobRef": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "metalType": { "type": "string", "maxLength": 32 },
+        "purity": { "type": "string", "maxLength": 32 },
+        "weightIssued": { "type": "number" },
+        "weightReturned": { "type": "number" },
+        "wastageRecorded": { "type": "number" },
+        "discrepancyWeight": { "type": "number" },
+        "discrepancyApprovedBy": { "type": "string", "maxLength": 120 },
+        "makingCharges": { "type": "number" },
+        "labourCharges": { "type": "number" },
+        "amountPaid": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["unpaid", "partial", "paid"] },
+        "status": { "type": "string", "enum": ["issued", "in_progress", "returned", "reconciled", "discrepancy_review"] },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "karigarId", "karigarName", "jobRef", "weightIssued", "weightReturned", "wastageRecorded", "labourCharges", "paymentStatus", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Supplier": {
+      "title": "Supplier",
+      "description": "Bullion and jewellery supplier profile with outstanding balance.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "businessName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "phone": { "type": "string", "minLength": 5, "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 160 },
+        "gstin": { "type": "string", "maxLength": 20 },
+        "address": { "type": "string", "maxLength": 300 },
+        "category": { "type": "string", "maxLength": 80 },
+        "outstandingBalance": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "name", "businessName", "phone", "outstandingBalance", "createdAt", "updatedAt"]
+    },
+    "Purchase": {
+      "title": "Purchase",
+      "description": "Supplier purchase invoice, purchase return, or payment entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "purchaseNumber": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "purchaseDate": { "type": "string", "maxLength": 32 },
+        "supplierId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "supplierName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "entryType": { "type": "string", "enum": ["purchase", "return", "payment"] },
+        "productDetails": { "type": "string", "maxLength": 300 },
+        "metalType": { "type": "string", "maxLength": 32 },
+        "purity": { "type": "string", "maxLength": 32 },
+        "weight": { "type": "number" },
+        "purchaseRate": { "type": "number" },
+        "makingCharges": { "type": "number" },
+        "taxAmount": { "type": "number" },
+        "totalCost": { "type": "number" },
+        "amountPaid": { "type": "number" },
+        "outstandingBalance": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "purchaseNumber", "purchaseDate", "supplierId", "supplierName", "entryType", "totalCost", "amountPaid", "outstandingBalance", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Shop operating expense record with category and recurring flag.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "category": { "type": "string", "enum": ["daily", "rent", "salaries", "electricity", "marketing", "repairs", "transport", "other"] },
+        "amount": { "type": "number" },
+        "paymentMethod": { "type": "string", "maxLength": 40 },
+        "expenseDate": { "type": "string", "maxLength": 32 },
+        "isRecurring": { "type": "boolean" },
+        "recurringInterval": { "type": "string", "maxLength": 24 },
+        "receiptRef": { "type": "string", "maxLength": 180000 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "title", "category", "amount", "paymentMethod", "expenseDate", "isRecurring", "createdBy", "createdAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "Smart business alert stored per shop.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "maxLength": 40 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "severity": { "type": "string", "enum": ["info", "warning", "critical"] },
+        "isDismissed": { "type": "boolean" },
+        "targetModule": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "type", "title", "message", "severity", "isDismissed", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable audit trail for sensitive operations.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "module": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "actorRole": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopId", "action", "module", "summary", "actorUid", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user profiles isolated to the owner."
+    },
+    "/invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/Invite" },
+      "description": "Staff invitations to join a jewellery shop."
+    },
+    "/shops/{shopId}": {
+      "schema": { "$ref": "#/entities/Shop" },
+      "description": "Jewellery shop settings, branding, tax config, and active metal rates."
+    },
+    "/shops/{shopId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/ShopMember" },
+      "description": "Staff RBAC roles and permissions for a shop."
+    },
+    "/shops/{shopId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Jewellery inventory items."
+    },
+    "/shops/{shopId}/stockMovements/{movementId}": {
+      "schema": { "$ref": "#/entities/StockMovement" },
+      "description": "Inventory stock movement audit history."
+    },
+    "/shops/{shopId}/metalRates/{rateId}": {
+      "schema": { "$ref": "#/entities/MetalRateLog" },
+      "description": "Historical gold, silver, and platinum rate updates."
+    },
+    "/shops/{shopId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Customer profiles and balances."
+    },
+    "/shops/{shopId}/customerLedger/{entryId}": {
+      "schema": { "$ref": "#/entities/CustomerLedgerEntry" },
+      "description": "Customer debit/credit/payment/advance ledger entries."
+    },
+    "/shops/{shopId}/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/Invoice" },
+      "description": "Sales invoices, quotations, and credit notes."
+    },
+    "/shops/{shopId}/oldGoldExchanges/{exchangeId}": {
+      "schema": { "$ref": "#/entities/OldGoldExchange" },
+      "description": "Old gold and silver exchange records."
+    },
+    "/shops/{shopId}/customOrders/{orderId}": {
+      "schema": { "$ref": "#/entities/CustomOrder" },
+      "description": "Advance bookings and bespoke custom jewellery orders."
+    },
+    "/shops/{shopId}/repairs/{repairId}": {
+      "schema": { "$ref": "#/entities/RepairOrder" },
+      "description": "Jewellery repair and maintenance jobs."
+    },
+    "/shops/{shopId}/karigars/{karigarId}": {
+      "schema": { "$ref": "#/entities/Karigar" },
+      "description": "Karigar artisan profiles."
+    },
+    "/shops/{shopId}/karigarJobs/{jobId}": {
+      "schema": { "$ref": "#/entities/KarigarJob" },
+      "description": "Karigar metal issue and return reconciliation jobs."
+    },
+    "/shops/{shopId}/suppliers/{supplierId}": {
+      "schema": { "$ref": "#/entities/Supplier" },
+      "description": "Bullion and jewellery supplier directory."
+    },
+    "/shops/{shopId}/purchases/{purchaseId}": {
+      "schema": { "$ref": "#/entities/Purchase" },
+      "description": "Supplier purchase invoices, returns, and payments."
+    },
+    "/shops/{shopId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Operating expenses."
+    },
+    "/shops/{shopId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "Dismissible business alerts."
+    },
+    "/shops/{shopId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable operational and security audit logs."
+    }
+  }
+}

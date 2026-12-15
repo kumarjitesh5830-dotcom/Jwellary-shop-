@@ -1,0 +1,6 @@
+{
+  "name": "Aurelia Atelier — Jewellery ERP",
+  "description": "Production-grade luxury jewellery shop management system covering inventory, metal rates, GST billing, PDF invoices, old gold exchange, CRM, custom orders, repairs, karigars, and financial analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

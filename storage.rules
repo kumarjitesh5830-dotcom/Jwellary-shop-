@@ -1,0 +1,31 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    match /shops/{shopId}/{folder}/{fileName} {
+      allow read: if request.auth != null
+        && request.auth.token.email_verified == true
+        && (
+          firestore.exists(/databases/(default)/documents/shops/$(shopId)/members/$(request.auth.uid))
+          || firestore.get(/databases/(default)/documents/shops/$(shopId)).data.ownerId == request.auth.uid
+        );
+
+      allow write: if request.auth != null
+        && request.auth.token.email_verified == true
+        && folder in ['logos', 'products', 'orders', 'repairs', 'receipts']
+        && request.resource != null
+        && request.resource.size <= 5 * 1024 * 1024
+        && (
+          request.resource.contentType.matches('image/.*')
+          || request.resource.contentType == 'application/pdf'
+        )
+        && (
+          firestore.exists(/databases/(default)/documents/shops/$(shopId)/members/$(request.auth.uid))
+          || firestore.get(/databases/(default)/documents/shops/$(shopId)).data.ownerId == request.auth.uid
+        );
+    }
+  }
+}

@@ -1,0 +1,455 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Global Security Primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && ('email' in request.auth.token) && request.auth.token.email is string && request.auth.token.email.lower() == 'kumarjitesh5830@gmail.com';
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // Shop RBAC Helpers
+    function shopDoc(shopId) {
+      return get(/databases/$(database)/documents/shops/$(shopId));
+    }
+
+    function memberDoc(shopId) {
+      return get(/databases/$(database)/documents/shops/$(shopId)/members/$(request.auth.uid));
+    }
+
+    function isShopOwner(shopId) {
+      return isVerifiedUser() && (
+        isBootstrappedAdmin() ||
+        (exists(/databases/$(database)/documents/shops/$(shopId)/members/$(request.auth.uid)) &&
+          memberDoc(shopId).data.status == 'active' &&
+          memberDoc(shopId).data.role == 'owner') ||
+        (exists(/databases/$(database)/documents/shops/$(shopId)) && shopDoc(shopId).data.ownerId == request.auth.uid)
+      );
+    }
+
+    function isActiveMember(shopId) {
+      return isVerifiedUser() && (
+        isBootstrappedAdmin() ||
+        (exists(/databases/$(database)/documents/shops/$(shopId)/members/$(request.auth.uid)) &&
+          memberDoc(shopId).data.status == 'active') ||
+        (exists(/databases/$(database)/documents/shops/$(shopId)) && shopDoc(shopId).data.ownerId == request.auth.uid)
+      );
+    }
+
+    function hasShopRole(shopId, allowedRoles) {
+      return isVerifiedUser() && (
+        isBootstrappedAdmin() ||
+        (exists(/databases/$(database)/documents/shops/$(shopId)/members/$(request.auth.uid)) &&
+          memberDoc(shopId).data.status == 'active' &&
+          memberDoc(shopId).data.role in allowedRoles) ||
+        (exists(/databases/$(database)/documents/shops/$(shopId)) && shopDoc(shopId).data.ownerId == request.auth.uid)
+      );
+    }
+
+    // 3. Collection Match Blocks
+
+    // Users (PII strictly isolated to owner or bootstrapped admin)
+    match /users/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && (request.auth.uid == userId || isBootstrappedAdmin());
+      allow list: if isVerifiedUser() && (resource.data.uid == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isVerifiedUser() && isValidId(userId)
+        && request.auth.uid == userId
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(userId)
+        && request.auth.uid == userId
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isVerifiedUser() && isValidId(userId) && (request.auth.uid == userId || isBootstrappedAdmin());
+    }
+
+    // Staff Invites
+    match /invites/{inviteId} {
+      allow get: if isVerifiedUser() && isValidId(inviteId)
+        && ((('email' in request.auth.token) && request.auth.token.email is string && existing().email == request.auth.token.email) || isShopOwner(existing().shopId) || isBootstrappedAdmin());
+      allow list: if isVerifiedUser()
+        && ((('email' in request.auth.token) && request.auth.token.email is string && resource.data.email == request.auth.token.email) || isShopOwner(resource.data.shopId) || isBootstrappedAdmin());
+      allow create: if isVerifiedUser() && isValidId(inviteId)
+        && incoming().id == inviteId
+        && incoming().invitedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isShopOwner(incoming().shopId);
+      allow update: if isVerifiedUser() && isValidId(inviteId)
+        && incoming().id == existing().id
+        && incoming().shopId == existing().shopId
+        && incoming().invitedBy == existing().invitedBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isShopOwner(existing().shopId) ||
+          (('email' in request.auth.token) && request.auth.token.email is string && existing().email == request.auth.token.email && existing().status == 'pending' && incoming().status == 'accepted' && incoming().claimedByUid == request.auth.uid)
+        );
+      allow delete: if isVerifiedUser() && isValidId(inviteId) && isShopOwner(existing().shopId);
+    }
+
+    // Shops Root Document
+    match /shops/{shopId} {
+      allow get: if isVerifiedUser() && isValidId(shopId) && isActiveMember(shopId);
+      allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isVerifiedUser() && isValidId(shopId)
+        && incoming().id == shopId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(shopId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isBootstrappedAdmin() ||
+          existing().ownerId == request.auth.uid ||
+          isShopOwner(shopId) ||
+          hasShopRole(shopId, ['owner', 'manager', 'accountant', 'salesperson', 'inventory_manager'])
+        );
+      allow delete: if isVerifiedUser() && isValidId(shopId) && (isBootstrappedAdmin() || existing().ownerId == request.auth.uid || isShopOwner(shopId));
+
+      // Shop Members (RBAC)
+      match /members/{memberId} {
+        allow get: if isVerifiedUser() && isValidId(shopId) && isValidId(memberId) && (isActiveMember(shopId) || request.auth.uid == memberId);
+        allow list: if isVerifiedUser() && isActiveMember(shopId);
+        allow create: if isVerifiedUser() && isValidId(shopId) && isValidId(memberId)
+          && incoming().shopId == shopId
+          && incoming().uid == memberId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            isShopOwner(shopId) ||
+            (request.auth.uid == memberId && incoming().role == 'owner' && getAfter(/databases/$(database)/documents/shops/$(shopId)).data.ownerId == request.auth.uid) ||
+            (request.auth.uid == memberId && ('inviteId' in incoming()) && isValidId(incoming().inviteId)
+              && ('email' in request.auth.token) && request.auth.token.email is string
+              && exists(/databases/$(database)/documents/invites/$(incoming().inviteId))
+              && get(/databases/$(database)/documents/invites/$(incoming().inviteId)).data.email == request.auth.token.email
+              && get(/databases/$(database)/documents/invites/$(incoming().inviteId)).data.shopId == shopId
+              && get(/databases/$(database)/documents/invites/$(incoming().inviteId)).data.status == 'pending')
+          );
+        allow update: if isVerifiedUser() && isValidId(shopId) && isValidId(memberId)
+          && incoming().shopId == existing().shopId
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (isShopOwner(shopId) || request.auth.uid == memberId);
+        allow delete: if isVerifiedUser() && isValidId(shopId) && isValidId(memberId) && isShopOwner(shopId) && memberId != shopDoc(shopId).data.ownerId;
+      }
+
+      // Inventory Products
+      match /products/{productId} {
+        allow get: if isVerifiedUser() && isValidId(shopId) && isValidId(productId) && isActiveMember(shopId);
+        allow list: if isVerifiedUser() && isActiveMember(shopId);
+        allow create: if isVerifiedUser() && isValidId(shopId) && isValidId(productId)
+          && incoming().id == productId
+          && incoming().shopId == shopId
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasShopRole(shopId, ['owner', 'manager', 'inventory_manager', 'salesperson', 'accountant']);
+        allow update: if isVerifiedUser() && isValidId(shopId) && isValidId(productId)
+          && incoming().id == existing().id
+          && incoming().shopId == existing().shopId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && hasShopRole(shopId, ['owner', 'manager', 'accountant', 'salesperson', 'inventory_manager']);
+        allow delete: if isVerifiedUser() && isValidId(shopId) && isValidId(productId) && (isShopOwner(shopId) || hasShopRole(shopId, ['owner', 'manager', 'inventory_manager']));
+      }
+
+      // Stock Movements (Append-Only Ledger)
+      match /stockMovements/{movementId} {
+        allow get: if isVerifiedUser() && isValidId(shopId) && isValidId(movementId) && isActiveMember(shopId);
+        allow list: if isVerifiedUser() && isActiveMember(shopId);
+        allow create: if isVerifiedUser() && isValidId(shopId) && isValidId(movementId)
+          && incoming().id == movementId
+          && incoming().shopId == shopId
+          && incoming().createdAt == request.time
+          && hasShopRole(shopId, ['owner', 'manager', 'accountant', 'salesperson', 'inventory_manager']);
+        allow update, delete: if false;
+      }
+
+      // Metal Rates History (Append-Only Audit)
+      match /metalRates/{rateId} {
+        allow get: if isVerifiedUser() && isValidId(shopId) && isValidId(rateId) && isActiveMember(shopId);
+        allow list: if isVerifiedUser() && isActiveMember(shopId);
+        allow create: if isVerifiedUser() && isValidId(shopId) && isValidId(rateId)
+          && incoming().id == rateId
+          && incoming().shopId == shopId
+          && incoming().createdAt == request.time
+          && hasShopRole(shopId, ['owner', 'manager', 'salesperson', 'accountant']);
+        allow update, delete: if false;
+      }
+
+      // Customers CRM
+      match /customers/{customerId} {
+        allow get: if isVerifiedUser() && isValidId(shopId) && isValidId(customerId) && isActiveMember(shopId);
+        allow list: if isVerifiedUser() && isActiveMember(shopId);
+        allow create: if isVerifiedUser() && isValidId(shopId) && isValidId(customerId)
+          && incoming().id == customerId
+          && incoming().shopId == shopId
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasShopRole(shopId, ['owner', 'manager', 'accountant', 'salesperson']);
+        allow update: if isVerifiedUser() && isValidId(shopId) && isValidId(customerId)
+          && incoming().id == existing().id
+          && incoming().shopId == existing().shopId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && hasShopRole(shopId, ['owner', 'manager', 'accountant', 'salesperson']);
+        allow delete: if isVerifiedUser() && isValidId(shopId) && isValidId(customerId) && (isShopOwner(shopId) || hasShopRole(shopId, ['owner', 'manager']));
+      }
+
+      // Customer Ledger Entries (Append-Only)
+      match /customerLedger/{entryId} {
+        allow get: if isVerifiedUser() && isValidId(shopId) && isValidId(entryId) && isActiveMember(shopId);
+        allow list: if isVerifiedUser() && isActiveMember(shopId);
+        allow create: if isVerifiedUser() && isValidId(shopId) && isValidId(entryId)
+          && incoming().id == entryId
+          && incoming().shopId == shopId
+          && incoming().createdAt == request.time
+          && hasShopRole(shopId, ['owner', 'manager', 'accountant', 'salesperson']);
+        allow update, delete: if false;
+      }
+
+      // Invoices & Quotations
+      match /invoices/{invoiceId} {
+        allow get: if isVerifiedUser() && isValidId(shopId) && isValidId(invoiceId) && isActiveMember(shopId);
+        allow list: if isVerifiedUser() && isActiveMember(shopId);
+        allow create: if isVerifiedUser() && isValidId(shopId) && isValidId(invoiceId)
+          && incoming().id == invoiceId
+          && incoming().shopId == shopId
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasShopRole(shopId, ['owner', 'manager', 'accountant', 'salesperson']);
+        allow update: if isVerifiedUser() && isValidId(shopId) && isValidId(invoiceId)
+          && incoming().id == existing().id
+          && incoming().shopId == existing().shopId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && existing().status != 'cancelled'
+          && hasShopRole(shopId, ['owner', 'manager', 'accountant', 'salesperson']);
+        allow delete: if isVerifiedUser() && isValidId(shopId) && isValidId(invoiceId) && (isShopOwner(shopId) || hasShopRole(shopId, ['owner', 'manager']));
+      }
+
+      // Old Gold Exchanges
+      match /oldGoldExchanges/{exchangeId} {
+        allow get: if isVerifiedUser() && isValidId(shopId) && isValidId(exchangeId) && isActiveMember(shopId);
+        allow list: if isVerifiedUser() && isActiveMember(shopId);
+        allow create: if isVerifiedUser() && isValidId(shopId) && isValidId(exchangeId)
+          && incoming().id == exchangeId
+          && incoming().shopId == shopId
+          && incoming().staffUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasShopRole(shopId, ['owner', 'manager', 'accountant', 'salesperson']);
+        allow update: if isVerifiedUser() && isValidId(shopId) && isValidId(exchangeId)
+          && incoming().id == existing().id
+          && incoming().shopId == existing().shopId
+          && incoming().staffUid == existing().staffUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && existing().status != 'cancelled'
+          && hasShopRole(shopId, ['owner', 'manager', 'accountant', 'salesperson']);
+        allow delete: if isVerifiedUser() && isValidId(shopId) && isValidId(exchangeId) && (isShopOwner(shopId) || hasShopRole(shopId, ['owner', 'manager']));
+      }
+
+      // Custom Jewellery Orders
+      match /customOrders/{orderId} {
+        allow get: if isVerifiedUser() && isValidId(shopId) && isValidId(orderId) && isActiveMember(shopId);
+        allow list: if isVerifiedUser() && isActiveMember(shopId);
+        allow create: if isVerifiedUser() && isValidId(shopId) && isValidId(orderId)
+          && incoming().id == orderId
+          && incoming().shopId == shopId
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasShopRole(shopId, ['owner', 'manager', 'salesperson', 'accountant']);
+        allow update: if isVerifiedUser() && isValidId(shopId) && isValidId(orderId)
+          && incoming().id == existing().id
+          && incoming().shopId == existing().shopId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && hasShopRole(shopId, ['owner', 'manager', 'salesperson', 'accountant']);
+        allow delete: if isVerifiedUser() && isValidId(shopId) && isValidId(orderId) && (isShopOwner(shopId) || hasShopRole(shopId, ['owner', 'manager']));
+      }
+
+      // Repair & Maintenance Orders
+      match /repairs/{repairId} {
+        allow get: if isVerifiedUser() && isValidId(shopId) && isValidId(repairId) && isActiveMember(shopId);
+        allow list: if isVerifiedUser() && isActiveMember(shopId);
+        allow create: if isVerifiedUser() && isValidId(shopId) && isValidId(repairId)
+          && incoming().id == repairId
+          && incoming().shopId == shopId
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasShopRole(shopId, ['owner', 'manager', 'salesperson', 'inventory_manager']);
+        allow update: if isVerifiedUser() && isValidId(shopId) && isValidId(repairId)
+          && incoming().id == existing().id
+          && incoming().shopId == existing().shopId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && hasShopRole(shopId, ['owner', 'manager', 'salesperson', 'inventory_manager', 'accountant']);
+        allow delete: if isVerifiedUser() && isValidId(shopId) && isValidId(repairId) && (isShopOwner(shopId) || hasShopRole(shopId, ['owner', 'manager']));
+      }
+
+      // Karigars
+      match /karigars/{karigarId} {
+        allow get: if isVerifiedUser() && isValidId(shopId) && isValidId(karigarId) && isActiveMember(shopId);
+        allow list: if isVerifiedUser() && isActiveMember(shopId);
+        allow create: if isVerifiedUser() && isValidId(shopId) && isValidId(karigarId)
+          && incoming().id == karigarId
+          && incoming().shopId == shopId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasShopRole(shopId, ['owner', 'manager', 'inventory_manager']);
+        allow update: if isVerifiedUser() && isValidId(shopId) && isValidId(karigarId)
+          && incoming().id == existing().id
+          && incoming().shopId == existing().shopId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && hasShopRole(shopId, ['owner', 'manager', 'inventory_manager']);
+        allow delete: if isVerifiedUser() && isValidId(shopId) && isValidId(karigarId) && (isShopOwner(shopId) || hasShopRole(shopId, ['owner', 'manager']));
+      }
+
+      // Karigar Jobs
+      match /karigarJobs/{jobId} {
+        allow get: if isVerifiedUser() && isValidId(shopId) && isValidId(jobId) && isActiveMember(shopId);
+        allow list: if isVerifiedUser() && isActiveMember(shopId);
+        allow create: if isVerifiedUser() && isValidId(shopId) && isValidId(jobId)
+          && incoming().id == jobId
+          && incoming().shopId == shopId
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasShopRole(shopId, ['owner', 'manager', 'inventory_manager']);
+        allow update: if isVerifiedUser() && isValidId(shopId) && isValidId(jobId)
+          && incoming().id == existing().id
+          && incoming().shopId == existing().shopId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && hasShopRole(shopId, ['owner', 'manager', 'inventory_manager', 'accountant']);
+        allow delete: if isVerifiedUser() && isValidId(shopId) && isValidId(jobId) && (isShopOwner(shopId) || hasShopRole(shopId, ['owner', 'manager']));
+      }
+
+      // Suppliers
+      match /suppliers/{supplierId} {
+        allow get: if isVerifiedUser() && isValidId(shopId) && isValidId(supplierId) && isActiveMember(shopId);
+        allow list: if isVerifiedUser() && isActiveMember(shopId);
+        allow create: if isVerifiedUser() && isValidId(shopId) && isValidId(supplierId)
+          && incoming().id == supplierId
+          && incoming().shopId == shopId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasShopRole(shopId, ['owner', 'manager', 'accountant', 'inventory_manager']);
+        allow update: if isVerifiedUser() && isValidId(shopId) && isValidId(supplierId)
+          && incoming().id == existing().id
+          && incoming().shopId == existing().shopId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && hasShopRole(shopId, ['owner', 'manager', 'accountant', 'inventory_manager']);
+        allow delete: if isVerifiedUser() && isValidId(shopId) && isValidId(supplierId) && (isShopOwner(shopId) || hasShopRole(shopId, ['owner', 'manager']));
+      }
+
+      // Purchases
+      match /purchases/{purchaseId} {
+        allow get: if isVerifiedUser() && isValidId(shopId) && isValidId(purchaseId) && isActiveMember(shopId);
+        allow list: if isVerifiedUser() && isActiveMember(shopId);
+        allow create: if isVerifiedUser() && isValidId(shopId) && isValidId(purchaseId)
+          && incoming().id == purchaseId
+          && incoming().shopId == shopId
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasShopRole(shopId, ['owner', 'manager', 'accountant', 'inventory_manager']);
+        allow update: if isVerifiedUser() && isValidId(shopId) && isValidId(purchaseId)
+          && incoming().id == existing().id
+          && incoming().shopId == existing().shopId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && hasShopRole(shopId, ['owner', 'manager', 'accountant']);
+        allow delete: if isVerifiedUser() && isValidId(shopId) && isValidId(purchaseId) && (isShopOwner(shopId) || hasShopRole(shopId, ['owner', 'manager']));
+      }
+
+      // Expenses
+      match /expenses/{expenseId} {
+        allow get: if isVerifiedUser() && isValidId(shopId) && isValidId(expenseId) && hasShopRole(shopId, ['owner', 'manager', 'accountant']);
+        allow list: if isVerifiedUser() && hasShopRole(shopId, ['owner', 'manager', 'accountant']);
+        allow create: if isVerifiedUser() && isValidId(shopId) && isValidId(expenseId)
+          && incoming().id == expenseId
+          && incoming().shopId == shopId
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && hasShopRole(shopId, ['owner', 'manager', 'accountant']);
+        allow update: if false;
+        allow delete: if isVerifiedUser() && isValidId(shopId) && isValidId(expenseId) && (isShopOwner(shopId) || hasShopRole(shopId, ['owner', 'manager']));
+      }
+
+      // Notifications
+      match /notifications/{notificationId} {
+        allow get: if isVerifiedUser() && isValidId(shopId) && isValidId(notificationId) && isActiveMember(shopId);
+        allow list: if isVerifiedUser() && isActiveMember(shopId);
+        allow create: if isVerifiedUser() && isValidId(shopId) && isValidId(notificationId)
+          && incoming().id == notificationId
+          && incoming().shopId == shopId
+          && incoming().createdAt == request.time
+          && isActiveMember(shopId);
+        allow update: if isVerifiedUser() && isValidId(shopId) && isValidId(notificationId)
+          && incoming().id == existing().id
+          && incoming().shopId == existing().shopId
+          && incoming().createdAt == existing().createdAt
+          && isActiveMember(shopId);
+        allow delete: if isVerifiedUser() && isValidId(shopId) && isValidId(notificationId) && (isShopOwner(shopId) || hasShopRole(shopId, ['owner', 'manager']));
+      }
+
+      // Audit Logs (Strictly Immutable)
+      match /auditLogs/{logId} {
+        allow get: if isVerifiedUser() && isValidId(shopId) && isValidId(logId) && hasShopRole(shopId, ['owner', 'manager', 'accountant']);
+        allow list: if isVerifiedUser() && hasShopRole(shopId, ['owner', 'manager', 'accountant']);
+        allow create: if isVerifiedUser() && isValidId(shopId) && isValidId(logId)
+          && incoming().id == logId
+          && incoming().shopId == shopId
+          && incoming().createdAt == request.time
+          && isActiveMember(shopId);
+        allow update, delete: if false;
+      }
+    }
+  }
+}
