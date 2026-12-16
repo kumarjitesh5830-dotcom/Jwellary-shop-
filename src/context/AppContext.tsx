@@ -430,26 +430,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       );
     };
 
-    subOrdered<Product>('products', setProducts, 150);
-    subOrdered<StockMovement>('stockMovements', setStockMovements, 60);
-    subOrdered<MetalRateLog>('metalRates', setMetalRates, 30);
-    subOrdered<Customer>('customers', setCustomers, 150);
-    subOrdered<CustomerLedgerEntry>('customerLedger', setCustomerLedger, 60);
-    subOrdered<Invoice>('invoices', setInvoices, 150);
-    subOrdered<OldGoldExchange>('oldGoldExchanges', setOldGoldExchanges, 60);
-    subOrdered<CustomOrder>('customOrders', setCustomOrders, 60);
-    subOrdered<RepairOrder>('repairs', setRepairs, 60);
-    subOrdered<Karigar>('karigars', setKarigars, 50);
-    subOrdered<KarigarJob>('karigarJobs', setKarigarJobs, 60);
-    subOrdered<Supplier>('suppliers', setSuppliers, 50);
-    subOrdered<Purchase>('purchases', setPurchases, 60);
-    subOrdered<NotificationItem>('notifications', setNotifications, 30);
-    subOrdered<ShopMember>('members', setMembers, 30);
+    subOrdered<Product>('products', setProducts, 100);
+    subOrdered<StockMovement>('stockMovements', setStockMovements, 25);
+    subOrdered<MetalRateLog>('metalRates', setMetalRates, 20);
+    subOrdered<Customer>('customers', setCustomers, 100);
+    subOrdered<CustomerLedgerEntry>('customerLedger', setCustomerLedger, 25);
+    subOrdered<Invoice>('invoices', setInvoices, 100);
+    subOrdered<OldGoldExchange>('oldGoldExchanges', setOldGoldExchanges, 25);
+    subOrdered<CustomOrder>('customOrders', setCustomOrders, 25);
+    subOrdered<RepairOrder>('repairs', setRepairs, 25);
+    subOrdered<Karigar>('karigars', setKarigars, 40);
+    subOrdered<KarigarJob>('karigarJobs', setKarigarJobs, 25);
+    subOrdered<Supplier>('suppliers', setSuppliers, 30);
+    subOrdered<Purchase>('purchases', setPurchases, 25);
+    subOrdered<NotificationItem>('notifications', setNotifications, 20);
+    subOrdered<ShopMember>('members', setMembers, 25);
 
     // Role-gated collections (only subscribe when role has access in Firestore rules)
     if (['owner', 'manager', 'accountant'].includes(role)) {
-      subOrdered<Expense>('expenses', setExpenses, 60);
-      subOrdered<AuditLog>('auditLogs', setAuditLogs, 50);
+      subOrdered<Expense>('expenses', setExpenses, 25);
+      subOrdered<AuditLog>('auditLogs', setAuditLogs, 25);
     } else {
       setExpenses([]);
       setAuditLogs([]);
