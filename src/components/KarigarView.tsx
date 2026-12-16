@@ -1,16 +1,21 @@
 import React, { useMemo, useState } from 'react';
 import {
+  deleteDoc,
   doc,
   runTransaction,
   serverTimestamp,
   setDoc,
+  updateDoc,
 } from 'firebase/firestore';
 import {
   AlertTriangle,
   CheckCircle2,
   Download,
+  Edit,
   Hammer,
   Plus,
+  Trash2,
+  Wallet,
   X,
 } from 'lucide-react';
 import { db } from '../lib/firebase';
@@ -38,14 +43,21 @@ export const KarigarView: React.FC = () => {
 
   const [selectedKarigar, setSelectedKarigar] = useState<Karigar | null>(null);
   const [karigarModal, setKarigarModal] = useState(false);
+  const [editingKarigar, setEditingKarigar] = useState<Karigar | null>(null);
   const [jobModal, setJobModal] = useState(false);
   const [reconcileJob, setReconcileJob] = useState<KarigarJob | null>(null);
+  const [salaryKarigar, setSalaryKarigar] = useState<Karigar | null>(null);
 
-  // Add Karigar Form
+  // Add / Edit Karigar Form
   const [kName, setKName] = useState('');
   const [kPhone, setKPhone] = useState('');
   const [kSpecialty, setKSpecialty] = useState('Filigree & Bridal Sets');
   const [kAddress, setKAddress] = useState('');
+
+  // Salary & Advance Payout Form
+  const [salaryAmount, setSalaryAmount] = useState('');
+  const [salaryMode, setSalaryMode] = useState('Cash');
+  const [salaryNotes, setSalaryNotes] = useState('');
 
   // Issue Metal Job Form
   const [jobRef, setJobRef] = useState('');
@@ -77,32 +89,144 @@ export const KarigarView: React.FC = () => {
     [activeKarigar, karigarJobs]
   );
 
-  const handleCreateKarigar = async (e: React.FormEvent) => {
+  const openAddKarigarModal = () => {
+    setEditingKarigar(null);
+    setKName('');
+    setKPhone('');
+    setKSpecialty('Filigree & Bridal Sets');
+    setKAddress('');
+    setKarigarModal(true);
+  };
+
+  const openEditKarigarModal = (k: Karigar, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setEditingKarigar(k);
+    setKName(k.name);
+    setKPhone(k.phone);
+    setKSpecialty(k.specialty || 'Goldsmith');
+    setKAddress(k.address || '');
+    setKarigarModal(true);
+  };
+
+  const handleSaveKarigar = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!shop?.id || !kName.trim() || !kPhone.trim()) return;
-    const id = generateSafeId('kar');
-    try {
-      await setDoc(doc(db, 'shops', shop.id, 'karigars', id), {
-        id,
-        shopId: shop.id,
-        name: kName.trim(),
-        phone: kPhone.trim(),
-        specialty: kSpecialty.trim(),
-        address: kAddress.trim(),
-        totalIssuedWeight: 0,
-        totalReturnedWeight: 0,
-        balanceLabourDue: 0,
-        status: 'active',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
+
+    if (editingKarigar) {
+      try {
+        await updateDoc(doc(db, 'shops', shop.id, 'karigars', editingKarigar.id), {
+          name: kName.trim().slice(0, 120),
+          phone: kPhone.trim().slice(0, 30),
+          specialty: kSpecialty.trim().slice(0, 120),
+          address: kAddress.trim().slice(0, 300),
+          updatedAt: serverTimestamp(),
+        });
+        await logAudit({
+          action: 'UPDATE_KARIGAR',
+          module: 'karigars',
+          entityId: editingKarigar.id,
+          summary: `Updated karigar profile: ${kName.trim()}`,
+        });
+        notify({ type: 'success', title: `Karigar ${kName.trim()} updated` });
+        setKarigarModal(false);
+        setEditingKarigar(null);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, `shops/${shop.id}/karigars/${editingKarigar.id}`);
+      }
+    } else {
+      const id = generateSafeId('kar');
+      try {
+        await setDoc(doc(db, 'shops', shop.id, 'karigars', id), {
+          id,
+          shopId: shop.id,
+          name: kName.trim().slice(0, 120),
+          phone: kPhone.trim().slice(0, 30),
+          specialty: kSpecialty.trim().slice(0, 120),
+          address: kAddress.trim().slice(0, 300),
+          totalIssuedWeight: 0,
+          totalReturnedWeight: 0,
+          balanceLabourDue: 0,
+          status: 'active',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        await logAudit({
+          action: 'CREATE_KARIGAR',
+          module: 'karigars',
+          entityId: id,
+          summary: `Added karigar artisan: ${kName.trim()}`,
+        });
+        notify({ type: 'success', title: `Karigar ${kName.trim()} added` });
+        setKarigarModal(false);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, `shops/${shop.id}/karigars/${id}`);
+      }
+    }
+  };
+
+  const handleDeleteKarigar = async (k: Karigar, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!shop?.id) return;
+    if (k.balanceLabourDue > 0) {
+      notify({
+        type: 'error',
+        title: 'Cannot delete karigar with pending labour due',
+        description: `Settle remaining labour balance of ${formatCurrency(k.balanceLabourDue, shop.currency)} first.`,
       });
-      notify({ type: 'success', title: `Karigar ${kName.trim()} added` });
-      setKarigarModal(false);
-      setKName('');
-      setKPhone('');
-      setKAddress('');
+      return;
+    }
+    if (!window.confirm(`Are you sure you want to delete artisan ${k.name}?`)) return;
+
+    try {
+      await deleteDoc(doc(db, 'shops', shop.id, 'karigars', k.id));
+      if (activeKarigar?.id === k.id) setSelectedKarigar(null);
+      await logAudit({
+        action: 'DELETE_KARIGAR',
+        module: 'karigars',
+        entityId: k.id,
+        summary: `Deleted karigar artisan: ${k.name}`,
+      });
+      notify({ type: 'success', title: `Artisan ${k.name} deleted` });
     } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, `shops/${shop.id}/karigars/${id}`);
+      handleFirestoreError(err, OperationType.DELETE, `shops/${shop.id}/karigars/${k.id}`);
+    }
+  };
+
+  const handleSaveSalaryPayout = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!shop?.id || !user || !salaryKarigar) return;
+    const amt = roundMoney(parseFloat(salaryAmount) || 0);
+    if (amt <= 0) {
+      notify({ type: 'error', title: 'Payout amount must be greater than zero' });
+      return;
+    }
+
+    try {
+      await runTransaction(db, async (tx) => {
+        const kRef = doc(db, 'shops', shop.id, 'karigars', salaryKarigar.id);
+        const kSnap = await tx.get(kRef);
+        if (!kSnap.exists()) throw new Error('Karigar missing');
+        const kData = kSnap.data() as Karigar;
+
+        const nextDue = roundMoney(Math.max(0, kData.balanceLabourDue - amt));
+        tx.update(kRef, {
+          balanceLabourDue: nextDue,
+          updatedAt: serverTimestamp(),
+        });
+      });
+
+      await logAudit({
+        action: 'KARIGAR_SALARY_PAYOUT',
+        module: 'karigars',
+        entityId: salaryKarigar.id,
+        summary: `Paid salary/advance ${formatCurrency(amt, shop.currency)} to ${salaryKarigar.name} via ${salaryMode}`,
+      });
+      notify({ type: 'success', title: `Salary payout of ${formatCurrency(amt, shop.currency)} recorded for ${salaryKarigar.name}` });
+      setSalaryKarigar(null);
+      setSalaryAmount('');
+      setSalaryNotes('');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `shops/${shop.id}/karigars/${salaryKarigar.id}`);
     }
   };
 
@@ -258,10 +382,10 @@ export const KarigarView: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-3xl font-semibold">
-            Karigar Management &amp; Metal Reconciliation
+            Karigar Management, Salary &amp; Metal Reconciliation
           </h1>
           <p className="text-xs text-[#6F6A62] dark:text-[#A49D92] mt-1">
-            Issue gold/silver to artisans, reconcile returned weights &amp; wastage, flag discrepancies, and export PDF statements.
+            Manage artisan profiles, issue gold/silver jobs, disburse salary &amp; advances, and reconcile weights &amp; labour dues.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -296,7 +420,7 @@ export const KarigarView: React.FC = () => {
           )}
           <button
             type="button"
-            onClick={() => setKarigarModal(true)}
+            onClick={openAddKarigarModal}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#141311] dark:bg-[#CFA75E] text-white dark:text-[#141311] text-xs font-medium cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" /> Add Karigar
@@ -322,15 +446,14 @@ export const KarigarView: React.FC = () => {
           {karigars.length === 0 ? (
             <div className="p-8 text-center text-xs text-[#8A8378]">
               <Hammer className="w-6 h-6 mx-auto mb-2 text-[#9E7430]" />
-              Add your first karigar to track metal issued and returned.
+              Add your first karigar to track metal issued and salary due.
             </div>
           ) : (
             karigars.map((k) => {
               const selected = activeKarigar?.id === k.id;
               return (
-                <button
+                <div
                   key={k.id}
-                  type="button"
                   onClick={() => setSelectedKarigar(k)}
                   className={`w-full p-4 text-left cursor-pointer transition ${
                     selected ? 'bg-[#FAF8F4] dark:bg-[#1E1C19]' : 'hover:bg-[#FAF8F4]/50'
@@ -343,15 +466,48 @@ export const KarigarView: React.FC = () => {
                         {k.phone} · {k.specialty || 'Goldsmith'}
                       </p>
                     </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={(e) => openEditKarigarModal(k, e)}
+                        title="Edit Karigar"
+                        className="p-1 rounded hover:bg-black/5 dark:hover:bg-white/5 text-[#6F6A62] hover:text-[#141311] dark:hover:text-white"
+                      >
+                        <Edit className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => handleDeleteKarigar(k, e)}
+                        title="Delete Karigar"
+                        className="p-1 rounded hover:bg-red-50 text-red-600 dark:hover:bg-red-950/30"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex justify-between items-center mt-2">
                     <span className="font-mono text-xs text-amber-700 dark:text-amber-400">
-                      Due {formatCurrency(k.balanceLabourDue, shop?.currency)}
+                      Labour Due {formatCurrency(k.balanceLabourDue, shop?.currency)}
                     </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSalaryKarigar(k);
+                        setSalaryAmount(String(k.balanceLabourDue > 0 ? k.balanceLabourDue : ''));
+                        setSalaryMode('Cash');
+                        setSalaryNotes('');
+                      }}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[10px] font-medium hover:bg-amber-500/25"
+                    >
+                      <Wallet className="w-3 h-3" /> Pay Salary
+                    </button>
                   </div>
                   <div className="flex gap-4 mt-2 text-[11px] font-mono text-[#6F6A62]">
                     <span>Issued: {k.totalIssuedWeight.toFixed(3)}g</span>
                     <span>Returned: {k.totalReturnedWeight.toFixed(3)}g</span>
                   </div>
-                </button>
+                </div>
               );
             })
           )}
@@ -368,7 +524,19 @@ export const KarigarView: React.FC = () => {
               </h2>
             </div>
             {activeKarigar && (
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSalaryKarigar(activeKarigar);
+                    setSalaryAmount(String(activeKarigar.balanceLabourDue > 0 ? activeKarigar.balanceLabourDue : ''));
+                    setSalaryMode('Cash');
+                    setSalaryNotes('');
+                  }}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-amber-600/40 bg-amber-500/10 text-amber-800 dark:text-amber-300 text-xs font-medium cursor-pointer"
+                >
+                  <Wallet className="w-3.5 h-3.5" /> Pay Salary / Advance
+                </button>
                 <button
                   type="button"
                   onClick={() =>
@@ -478,17 +646,19 @@ export const KarigarView: React.FC = () => {
         </div>
       </div>
 
-      {/* Add Karigar Modal */}
+      {/* Add / Edit Karigar Modal */}
       {karigarModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
           <div className="w-full max-w-md bg-white dark:bg-[#171614] border border-[#E7E1D6] dark:border-[#2A2722] rounded-xl p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="font-display text-xl font-semibold">Add Karigar Profile</h3>
+              <h3 className="font-display text-xl font-semibold">
+                {editingKarigar ? 'Edit Karigar Profile' : 'Add Karigar Profile'}
+              </h3>
               <button type="button" onClick={() => setKarigarModal(false)} className="cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <form onSubmit={handleCreateKarigar} className="space-y-3 text-xs">
+            <form onSubmit={handleSaveKarigar} className="space-y-3 text-xs">
               <div>
                 <label className="block font-medium mb-1">Artisan Name *</label>
                 <input type="text" required value={kName} onChange={(e) => setKName(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-[#D8CEBE] dark:border-[#342F28] bg-transparent" />
@@ -510,7 +680,74 @@ export const KarigarView: React.FC = () => {
                   Cancel
                 </button>
                 <button type="submit" className="px-4 py-2 rounded-lg bg-[#141311] dark:bg-[#CFA75E] text-white dark:text-[#141311] font-medium cursor-pointer">
-                  Save Karigar
+                  {editingKarigar ? 'Update Karigar' : 'Save Karigar'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Karigar Salary & Advance Payout Modal */}
+      {salaryKarigar && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
+          <div className="w-full max-w-md bg-white dark:bg-[#171614] border border-[#E7E1D6] dark:border-[#2A2722] rounded-xl p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="font-display text-xl font-semibold">
+                Pay Salary / Advance · {salaryKarigar.name}
+              </h3>
+              <button type="button" onClick={() => setSalaryKarigar(null)} className="cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-[#6F6A62]">
+              Current Balance Labour Due:{' '}
+              <span className="font-mono font-semibold text-amber-700 dark:text-amber-400">
+                {formatCurrency(salaryKarigar.balanceLabourDue, shop?.currency)}
+              </span>
+            </p>
+            <form onSubmit={handleSaveSalaryPayout} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-medium mb-1">Payout Amount ({shop?.currency || 'INR'}) *</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  required
+                  value={salaryAmount}
+                  onChange={(e) => setSalaryAmount(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-[#D8CEBE] dark:border-[#342F28] bg-transparent font-mono"
+                  placeholder="5000"
+                />
+              </div>
+              <div>
+                <label className="block font-medium mb-1">Payment Mode</label>
+                <select
+                  value={salaryMode}
+                  onChange={(e) => setSalaryMode(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-[#D8CEBE] dark:border-[#342F28] bg-transparent"
+                >
+                  <option value="Cash">Cash</option>
+                  <option value="UPI">UPI</option>
+                  <option value="Bank Transfer">Bank Transfer</option>
+                  <option value="Cheque">Cheque</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-medium mb-1">Notes / Reference</label>
+                <input
+                  type="text"
+                  value={salaryNotes}
+                  onChange={(e) => setSalaryNotes(e.target.value)}
+                  placeholder="Weekly salary / Advance against festival"
+                  className="w-full px-3 py-2 rounded-lg border border-[#D8CEBE] dark:border-[#342F28] bg-transparent"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setSalaryKarigar(null)} className="px-4 py-2 rounded-lg border cursor-pointer">
+                  Cancel
+                </button>
+                <button type="submit" className="px-4 py-2 rounded-lg bg-[#141311] dark:bg-[#CFA75E] text-white dark:text-[#141311] font-medium cursor-pointer">
+                  Disburse Salary Payout
                 </button>
               </div>
             </form>
